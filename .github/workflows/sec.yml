@@ -1,0 +1,78 @@
+name: SEC Bankruptcy Scan
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  run-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run SEC scanner
+        run: python sec_professional_signal.py
+
+      - name: Show CSV
+        run: cat sec_professional_signal.csv || true
+
+      - name: Send Telegram alert if rows exist
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import csv, os, requests
+          from pathlib import Path
+
+          csv_file = Path("sec_professional_signal.csv")
+          if not csv_file.exists():
+              print("No CSV file")
+              raise SystemExit(0)
+
+          rows = []
+          with csv_file.open("r", encoding="utf-8", newline="") as f:
+              reader = csv.DictReader(f, delimiter=";")
+              for row in reader:
+                  rows.append(row)
+
+          if not rows:
+              print("No signals")
+              raise SystemExit(0)
+
+          blocks = []
+          for r in rows[:10]:
+              block = (
+                  f"🚨 {r.get('Event','Bankruptcy')}\n"
+                  f"🏢 {r.get('Company','')}\n"
+                  f"📄 {r.get('Form','')}\n"
+                  f"📅 {r.get('Date','')}\n"
+                  f"🔗 {r.get('Link','')}"
+              )
+              blocks.append(block)
+
+          text = "SEC bankruptcy signals\n\n" + "\n\n".join(blocks)
+
+          requests.post(
+              f"https://api.telegram.org/bot{os.environ['BOT_TOKEN']}/sendMessage",
+              data={
+                  "chat_id": os.environ["CHAT_ID"],
+                  "text": text[:4000],
+                  "disable_web_page_preview": True,
+              },
+              timeout=30,
+          ).raise_for_status()
+
+          print("Alert sent")
+          PY
