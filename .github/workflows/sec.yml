@@ -2,7 +2,7 @@ name: SEC Bankruptcy Scan
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install requests
+        run: pip install requests beautifulsoup4
 
       - name: Run SEC scanner
         run: python sec_professional_signal.py
@@ -54,15 +54,16 @@ jobs:
           blocks = []
           for r in rows[:10]:
               block = (
-                  f"🚨 {r.get('Event','Bankruptcy')}\n"
+                  f"🚨 BANKRUPTCY\n"
                   f"🏢 {r.get('Company','')}\n"
+                  f"🧾 {r.get('Event','Bankruptcy')}\n"
                   f"📄 {r.get('Form','')}\n"
                   f"📅 {r.get('Date','')}\n"
                   f"🔗 {r.get('Link','')}"
               )
               blocks.append(block)
 
-          text = "SEC bankruptcy signals\n\n" + "\n\n".join(blocks)
+          text = "\n\n".join(blocks)
 
           requests.post(
               f"https://api.telegram.org/bot{os.environ['BOT_TOKEN']}/sendMessage",
